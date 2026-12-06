@@ -193,6 +193,7 @@ button.pli.na{opacity:.6}
   <button class="btn" id="fsBtn" type="button" hidden>Включить сохранение на диск</button>
   <button class="btn" id="gkBtn" type="button" hidden>Глобальные клавиши: выкл</button>
   <button class="btn" id="installBtn" type="button" hidden>Установить как приложение</button>
+  <button class="btn pri" id="updBtn" type="button" hidden>Обновить</button>
   <button class="btn" id="exportBtn" type="button">Копировать конспект</button>
   <button class="btn" id="dirBtn" type="button">Открыть папку курса</button>
   <button class="btn pri" id="openBtn" type="button">Открыть файл</button>
@@ -978,7 +979,7 @@ const inv=(c,a)=>T.core.invoke(c,a);
 const MEDIA_EXT=['mp4','m4v','webm','mov','mkv','avi','mp3','m4a','wav','ogg','opus','flac','aac'];
 const errText=e=>String((e&&e.message)||e);
 const nativeFile=p=>({name:p.name,size:p.size,path:p.path,url:T.core.convertFileSrc(p.path)});
-let lastNative=0,nativeBusy=false,nativePending=false,settings={},hasKey=false,asrRunning=false,asrText='';
+let lastNative=0,nativeBusy=false,nativePending=false,settings={},hasKey=false,asrRunning=false,asrText='',updInfo=null,updBusy=false,appVersion='';
 
 function courseMeta(){
   return course?{name:course.name,dir:course.dir||null,items:course.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur}))}:null;
@@ -1057,11 +1058,35 @@ async function runAsr(){
   finally{asrRunning=false;renderTr();renderAi()}
 }
 
+async function checkUpdate(manual){
+  if(!NATIVE||updBusy)return;
+  try{
+    const u=await inv('check_update');
+    updInfo=u;
+    const b=$('#updBtn');
+    if(u){b.hidden=false;b.textContent='Обновить до '+u.version;if(manual)toast('Доступна версия '+u.version)}
+    else{b.hidden=true;if(manual)toast('Установлена последняя версия')}
+  }catch(e){if(manual)toast('Не удалось проверить обновления: '+errText(e))}
+  renderSettings();
+}
+async function installUpdate(){
+  if(updBusy||!updInfo)return;
+  updBusy=true;
+  const b=$('#updBtn');b.disabled=true;b.textContent='Загрузка…';
+  try{await saveNow();await inv('install_update')}
+  catch(e){toast('Обновление не удалось: '+errText(e));b.disabled=false;b.textContent='Обновить до '+updInfo.version}
+  finally{updBusy=false;renderSettings()}
+}
+
 function renderSettings(){
   const p=$('#p-set');
   if(!p||!NATIVE)return;
   p.replaceChildren();
   const tab=document.querySelector('.tab[data-p="set"]');if(tab)tab.hidden=false;
+  p.append(h('div',{class:'bar'},
+    h('span',{class:'hint',text:'Версия приложения: '+(appVersion||'неизвестна')+(updInfo?'. Доступна версия '+updInfo.version+'.':'')}),
+    h('button',{class:'btn',type:'button',text:'Проверить обновления',onclick:()=>checkUpdate(true)}),
+    updInfo?h('button',{class:'btn pri',type:'button',text:'Установить '+updInfo.version,onclick:installUpdate}):''));
   p.append(h('p',{class:'hint',text:'Ключ API нужен для глав, саммари и тестов. Это отдельный платный доступ на console.anthropic.com: подписка Claude его не включает. Ключ хранится в диспетчере учетных данных Windows.'}));
   const ki=h('input',{type:'password',class:'pathin',autocomplete:'off','aria-label':'Ключ API Anthropic',placeholder:hasKey?'Ключ сохранен. Введите новый, чтобы заменить':'Вставьте ключ API'});
   p.append(h('div',{class:'bar'},ki,
@@ -1099,6 +1124,7 @@ async function initNative(){
   settings=await inv('get_settings').catch(()=>({}));
   hasKey=await inv('has_api_key').catch(()=>false);
   sample={json:async prompt=>{try{return JSON.parse(await inv('ai_json',{prompt}))}catch(e){throw new Error(errText(e))}}};
+  T.event.listen('update-progress',e=>{const d=e.payload||{};if(d.total){const b=$('#updBtn');if(b&&updBusy)b.textContent='Загрузка '+Math.round(d.got/d.total*100)+'%'}});
   T.event.listen('asr-progress',e=>{asrText=(e.payload&&e.payload.text)||'';const el=$('#asrStat');if(el)el.textContent=asrText});
   T.event.listen('save-now',async()=>{try{await saveNow()}finally{inv('quit_app')}});
   try{
@@ -1110,7 +1136,10 @@ async function initNative(){
       if(MEDIA.test(p))openNativePath(p);else loadCourseDir(p);
     });
   }catch(e){}
+  try{appVersion=await T.app.getVersion()}catch(e){}
+  $('#updBtn').onclick=installUpdate;
   renderAll();renderSettings();
+  setTimeout(()=>checkUpdate(false),4000);
   if(course&&course.dir){
     try{
       const c=await inv('scan_course',{dir:course.dir});

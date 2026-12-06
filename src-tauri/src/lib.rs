@@ -3,6 +3,7 @@ mod asr;
 mod course;
 mod settings;
 mod store;
+mod update;
 
 use std::time::Duration;
 use tauri::{Emitter, Manager, WindowEvent};
@@ -17,6 +18,11 @@ fn quit_app(app: tauri::AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            #[cfg(desktop)]
+            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            Ok(())
+        })
         .manage(asr::AsrState::default())
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -47,6 +53,8 @@ pub fn run() {
             settings::has_api_key,
             settings::delete_api_key,
             ai::ai_json,
+            update::check_update,
+            update::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("StudyPlayer failed to start");
