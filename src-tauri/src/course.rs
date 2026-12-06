@@ -45,33 +45,110 @@ fn walk(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
     }
 }
 
-fn chunks(s: &str) -> Vec<(bool, String)> {
-    let mut out: Vec<(bool, String)> = Vec::new();
-    for ch in s.chars() {
-        let digit = ch.is_ascii_digit();
-        let start_new = match out.last() {
-            Some((d, _)) => *d != digit,
-            None => true,
-        };
-        if start_new {
-            out.push((digit, ch.to_string()));
-        } else if let Some(last) = out.last_mut() {
-            last.1.push(ch);
+#[derive(Debug, PartialEq)]
+enum Chunk {
+    Num(String),
+    Text(String),
+}
+
+/// Value of a capital Roman numeral from I to XXXIX, or None for any other word.
+fn roman_value(t: &str) -> Option<u32> {
+    if t.is_empty() || !t.chars().all(|c| matches!(c, 'I' | 'V' | 'X')) {
+        return None;
+    }
+    let val = |c: char| match c {
+        'I' => 1i32,
+        'V' => 5,
+        _ => 10,
+    };
+    let cs: Vec<char> = t.chars().collect();
+    let mut total = 0i32;
+    for i in 0..cs.len() {
+        let (c, n) = (val(cs[i]), cs.get(i + 1).map(|&x| val(x)).unwrap_or(0));
+        total += if c < n { -c } else { c };
+    }
+    if total < 1 {
+        return None;
+    }
+    let total = total as u32;
+    // Reject non-canonical forms such as "IIII" or "VIV" by writing the value back.
+    let mut canon = String::new();
+    let mut rest = total;
+    for (v, sym) in [(10u32, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")] {
+        while rest >= v {
+            canon.push_str(sym);
+            rest -= v;
         }
     }
+    if canon == t && (1..=39).contains(&total) {
+        Some(total)
+    } else {
+        None
+    }
+}
+
+#[derive(PartialEq, Clone, Copy)]
+enum Kind {
+    Digit,
+    Alpha,
+    Other,
+}
+
+fn kind(c: char) -> Kind {
+    if c.is_ascii_digit() {
+        Kind::Digit
+    } else if c.is_alphabetic() {
+        Kind::Alpha
+    } else {
+        Kind::Other
+    }
+}
+
+/// Splits a name into numbers and text. Digits and Roman numerals both become numbers.
+fn chunks(s: &str) -> Vec<Chunk> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut cur_kind: Option<Kind> = None;
+    let flush = |buf: &mut String, k: Option<Kind>, out: &mut Vec<Chunk>| {
+        if buf.is_empty() {
+            return;
+        }
+        let chunk = match k {
+            Some(Kind::Digit) => {
+                let t = buf.trim_start_matches('0');
+                Chunk::Num(if t.is_empty() { "0".to_string() } else { t.to_string() })
+            }
+            Some(Kind::Alpha) => match roman_value(buf) {
+                Some(v) => Chunk::Num(v.to_string()),
+                None => Chunk::Text(buf.to_lowercase()),
+            },
+            _ => Chunk::Text(buf.to_lowercase()),
+        };
+        out.push(chunk);
+        buf.clear();
+    };
+    for ch in s.chars() {
+        let k = kind(ch);
+        if cur_kind != Some(k) {
+            flush(&mut cur, cur_kind, &mut out);
+            cur_kind = Some(k);
+        }
+        cur.push(ch);
+    }
+    flush(&mut cur, cur_kind, &mut out);
     out
 }
 
-/// Natural order: "lesson 2" comes before "lesson 10"; letters ignore case.
+/// Natural order: "lesson 2" before "lesson 10", "part III" before "part IX";
+/// letters ignore case.
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     let (ca, cb) = (chunks(a), chunks(b));
     for (x, y) in ca.iter().zip(cb.iter()) {
-        let ord = if x.0 && y.0 {
-            let xa = x.1.trim_start_matches('0');
-            let ya = y.1.trim_start_matches('0');
-            xa.len().cmp(&ya.len()).then_with(|| xa.cmp(ya))
-        } else {
-            x.1.to_lowercase().cmp(&y.1.to_lowercase())
+        let ord = match (x, y) {
+            (Chunk::Num(p), Chunk::Num(q)) => p.len().cmp(&q.len()).then_with(|| p.cmp(q)),
+            (Chunk::Num(_), Chunk::Text(_)) => Ordering::Less,
+            (Chunk::Text(_), Chunk::Num(_)) => Ordering::Greater,
+            (Chunk::Text(p), Chunk::Text(q)) => p.cmp(q),
         };
         if ord != Ordering::Equal {
             return ord;
@@ -217,6 +294,55 @@ mod tests {
         let mut v = vec!["m2/l1.mp4", "m10/l1.mp4", "m2/l10.mp4", "m2/l2.mp4"];
         v.sort_by(|a, b| natural_cmp(a, b));
         assert_eq!(v, vec!["m2/l1.mp4", "m2/l2.mp4", "m2/l10.mp4", "m10/l1.mp4"]);
+    }
+
+    #[test]
+    fn roman_numerals_sort_as_numbers() {
+        let mut v = vec![
+            "MP IX Swing MP + DAX.mp4",
+            "MP V GAP + WO.mp4",
+            "MP III VWAP-AVWAP.mp4",
+            "MP VI VP + DP.mp4",
+            "MP IV 1m DAX.mp4",
+            "MP I.mp4",
+            "MP VIII.mp4",
+            "MP VII.mp4",
+            "MP II.mp4",
+        ];
+        v.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(
+            v,
+            vec![
+                "MP I.mp4",
+                "MP II.mp4",
+                "MP III VWAP-AVWAP.mp4",
+                "MP IV 1m DAX.mp4",
+                "MP V GAP + WO.mp4",
+                "MP VI VP + DP.mp4",
+                "MP VII.mp4",
+                "MP VIII.mp4",
+                "MP IX Swing MP + DAX.mp4",
+            ]
+        );
+    }
+
+    #[test]
+    fn roman_value_edge_cases() {
+        assert_eq!(roman_value("IX"), Some(9));
+        assert_eq!(roman_value("XIX"), Some(19));
+        assert_eq!(roman_value("XXXIX"), Some(39));
+        assert_eq!(roman_value("IIII"), None);
+        assert_eq!(roman_value("VIV"), None);
+        assert_eq!(roman_value("MIX"), None);
+        assert_eq!(roman_value("ix"), None);
+        assert_eq!(roman_value(""), None);
+    }
+
+    #[test]
+    fn words_with_numeral_letters_stay_text() {
+        let mut v = vec!["MIX 10.mp4", "MIX 2.mp4", "DIV 3.mp4"];
+        v.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(v, vec!["DIV 3.mp4", "MIX 2.mp4", "MIX 10.mp4"]);
     }
 
     #[test]

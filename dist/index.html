@@ -771,7 +771,30 @@ const MEDIA=/\.(mp4|m4v|webm|mov|mkv|avi|mp3|m4a|wav|ogg|opus|flac|aac)$/i;
 let course=null,nextTimer=null,wantPlay=false,autoNext=ls.get('ctp1auto')!=='0';
 try{const c=JSON.parse(ls.get('ctp1course')||'null');if(c&&Array.isArray(c.items))course={name:c.name,dir:c.dir||null,items:c.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur||0,id:'v'+hash(x.name+'|'+x.size),file:null}))}}catch(e){course=null}
 const saveCourse=()=>{if(course)nativeSave(true);if(course)ls.set('ctp1course',JSON.stringify({name:course.name,dir:course.dir||null,items:course.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur}))}))};
-const natural=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
+const ROMAN=/^X{0,3}(?:IX|IV|V?I{0,3})$/,RVAL={I:1,V:5,X:10};
+const romanVal=t=>{if(!t||!ROMAN.test(t))return 0;let v=0;for(let i=0;i<t.length;i++){const c=RVAL[t[i]],n=RVAL[t[i+1]]||0;v+=c<n?-c:c}return v};
+/* Natural order: digits and Roman numerals (I to XXXIX, capital letters only) count as numbers. */
+function natKey(str){
+  const out=[];
+  for(const m of str.matchAll(/\d+|\p{L}+|[^\d\p{L}]+/gu)){
+    const t=m[0];
+    if(/^\d/.test(t))out.push(+t);
+    else if(/^\p{L}/u.test(t)){const r=romanVal(t);out.push(r||t.toLowerCase())}
+    else out.push(t.toLowerCase());
+  }
+  return out;
+}
+const natural=(a,b)=>{
+  const x=natKey(a),y=natKey(b),n=Math.min(x.length,y.length);
+  for(let i=0;i<n;i++){
+    const p=x[i],q=y[i],pn=typeof p==='number',qn=typeof q==='number';
+    if(pn&&qn){if(p!==q)return p-q}
+    else if(pn!==qn)return pn?-1:1;
+    else if(p!==q)return p<q?-1:1;
+  }
+  return x.length-y.length||(a<b?-1:a>b?1:0);
+};
+if(course)course.items.sort((p,q)=>natural(p.path,q.path));
 const wPct=r=>{if(!r||!r.w)return 0;let n=0;for(const ch of r.w)if(ch==='1')n++;return Math.round(n/r.w.length*100)};
 const itemDur=it=>{const r=lib[it.id];return(r&&r.duration)||it.dur||0};
 const isDone=it=>{const r=lib[it.id];return!!(r&&r.duration&&(r.pos>=r.duration-10||wPct(r)>=90))};
@@ -1119,7 +1142,7 @@ async function initNative(){
   try{
     const st=JSON.parse(await inv('load_store')||'{}');
     if(st.lib)Object.values(st.lib).forEach(r=>{if(r&&r.id&&(!lib[r.id]||(r.upd||0)>(lib[r.id].upd||0)))lib[r.id]=r});
-    if(st.course&&Array.isArray(st.course.items))course={name:st.course.name,dir:st.course.dir||null,items:st.course.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur||0,id:'v'+hash(x.name+'|'+x.size),file:null}))};
+    if(st.course&&Array.isArray(st.course.items)){course={name:st.course.name,dir:st.course.dir||null,items:st.course.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur||0,id:'v'+hash(x.name+'|'+x.size),file:null}))};course.items.sort((p,q)=>natural(p.path,q.path))}
   }catch(e){toast('Хранилище прогресса не прочитано: '+errText(e))}
   settings=await inv('get_settings').catch(()=>({}));
   hasKey=await inv('has_api_key').catch(()=>false);
