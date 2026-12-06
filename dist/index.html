@@ -23,8 +23,50 @@ html[data-lite] body::before,html[data-lite] body::after{display:none}
 html[data-lite] *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;animation:none!important}
 html[data-lite] body{background:var(--bg)}
 .cue{content-visibility:auto;contain-intrinsic-size:auto 34px}
-.ctrl2{margin-top:6px}
-.ctrl2 .btn{font-size:13px}
+.stage .ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.pbar{--watch:rgba(185,170,255,.9);position:absolute;left:0;right:0;bottom:0;padding:40px 14px 8px;background:linear-gradient(to top,rgba(8,6,26,.88),rgba(8,6,26,0));color:#fff;z-index:3;transition:opacity .25s}
+.stage.idle .pbar{opacity:0;pointer-events:none}
+.stage.idle{cursor:none}
+.stage.nofile .pbar,.stage.nofile .bigplay{display:none}
+.pbar .seek{height:26px;margin:0 2px 2px}
+.pbar .rail{top:10px;height:6px;background:rgba(255,255,255,.28);box-shadow:none;transition:height .12s,top .12s}
+.pbar .seek:hover .rail{top:9px;height:8px}
+.pbar .knob{top:5px;width:14px;height:14px;margin-left:-7px;background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.28)}
+.pbar .mk.bm{top:0;border-top-color:#ffd166}
+.pbar .mk.ch{top:10px;height:6px;background:#fff;opacity:.9}
+.pbar .tip{top:-30px;background:rgba(255,255,255,.96);color:#111}
+.pbar .row{display:flex;align-items:center;gap:2px}
+.pbar .sp{flex:1}
+.ib{background:none;border:0;color:#fff;min-width:40px;height:40px;border-radius:50%;display:inline-grid;place-items:center;cursor:pointer;padding:0;box-shadow:none}
+.ib:hover{background:rgba(255,255,255,.2)}
+.ib:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.ib.big{width:48px;height:48px}
+.ib.big .ic{width:30px;height:30px}
+.ib.txt{font:600 14px var(--mono);border-radius:20px;padding:0 10px;min-width:48px}
+.ib[hidden]{display:none}
+#play .i-play{display:none}#play .i-pause{display:block}
+#play.paused .i-play{display:block}#play.paused .i-pause{display:none}
+#mute .i-mute{display:none}#mute.off .i-mute{display:block}#mute.off .i-vol{display:none}
+#fs .i-fsx{display:none}#fs.on .i-fsx{display:block}#fs.on .i-fs{display:none}
+.pbar .time{font:500 13px var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:8px;min-width:0;color:#fff}
+.vol{display:flex;align-items:center}
+.vol input{width:0;opacity:0;margin:0;transition:width .18s,opacity .18s;accent-color:#fff}
+.vol:hover input,.vol:focus-within input{width:78px;opacity:1;margin:0 8px 0 2px}
+.bigplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:76px;height:76px;border-radius:50%;border:0;background:rgba(10,8,30,.62);color:#fff;display:grid;place-items:center;cursor:pointer;z-index:2;padding:0}
+.bigplay .ic{width:38px;height:38px;margin-left:4px}
+.bigplay:hover{background:rgba(10,8,30,.8)}
+.bigplay[hidden]{display:none}
+.menu{position:absolute;bottom:calc(100% - 34px);right:12px;min-width:210px;background:rgba(16,13,42,.96);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:6px;box-shadow:0 18px 40px -12px rgba(0,0,0,.6);z-index:4}
+.menu[hidden]{display:none}
+.mi{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:#fff;padding:9px 10px;border-radius:9px;cursor:pointer;font:inherit;font-size:14px}
+.mi:hover,.mi:focus-visible{background:rgba(255,255,255,.14);outline:none}
+.mi .ic{width:20px;height:20px;flex:none}
+.mi .lb{flex:1}
+.mi kbd{font:12px var(--mono);opacity:.65}
+.mi[aria-checked="true"]{background:rgba(255,255,255,.2);font-weight:600}
+#spdMenu .mi{font-family:var(--mono);padding:8px 14px}
+.stage:fullscreen{border-radius:0;aspect-ratio:auto;border:0;width:100vw;height:100vh}
+@media(max-width:640px){#fwd,#back,.vol,#pip{display:none}.pbar{padding-inline:6px}}
 @keyframes drift{from{transform:translate3d(-3%,-2%,0) rotate(-4deg) scale(1)}to{transform:translate3d(3%,2%,0) rotate(5deg) scale(1.08)}}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -55,7 +97,7 @@ button{cursor:pointer}
 .empty h2 em{font-style:italic;font-weight:400}
 .empty p{margin:0;color:var(--muted);max-width:54ch}
 .empty .last{border-left:3px solid var(--accent);padding-left:12px;color:var(--ink)}
-.resume{position:absolute;left:14px;bottom:14px;right:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:rgba(14,12,40,.78);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#fff;border-radius:16px;padding:8px 14px;font-size:14px;border:1px solid rgba(255,255,255,.2)}
+.resume{position:absolute;left:14px;bottom:96px;right:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:rgba(14,12,40,.78);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#fff;border-radius:16px;padding:8px 14px;font-size:14px;border:1px solid rgba(255,255,255,.2)}
 .resume .btn{background:transparent;color:#fff;border-color:rgba(255,255,255,.45);min-height:32px;padding:3px 12px;box-shadow:none}
 .resume span{flex:1;min-width:180px}
 .seek{position:relative;height:38px;margin-top:14px;touch-action:none;cursor:pointer;user-select:none}
@@ -161,7 +203,26 @@ button.pli.na{opacity:.6}
 
 <main class="grid">
   <section>
-    <div class="stage" id="stage">
+    <div class="stage nofile" id="stage"><svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke-width="1.6"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4.2" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.8" y="5" width="4.2" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M19 6v12L8.5 12z" fill="currentColor"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M5 6v12l10.5-6z" fill="currentColor"/></symbol>
+<symbol id="i-back10" viewBox="0 0 24 24"><path d="M4.6 12a7.4 7.4 0 1 0 2.3-5.3"/><path d="M4.2 3.6v4.3h4.3"/><text x="12" y="15.6" text-anchor="middle" font-size="8.8" font-weight="800" font-family="sans-serif" fill="currentColor" stroke="none">10</text></symbol>
+<symbol id="i-fwd10" viewBox="0 0 24 24"><g transform="translate(24 0) scale(-1 1)"><path d="M4.6 12a7.4 7.4 0 1 0 2.3-5.3"/><path d="M4.2 3.6v4.3h4.3"/></g><text x="12" y="15.6" text-anchor="middle" font-size="8.8" font-weight="800" font-family="sans-serif" fill="currentColor" stroke="none">10</text></symbol>
+<symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.5v5h3.8l4.7 3.8V5.7L7.8 9.5z" fill="currentColor" stroke-width="1.4"/><path d="M16 9a4.2 4.2 0 0 1 0 6"/><path d="M18.6 6.4a8 8 0 0 1 0 11.2"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.8l4.7 3.8V5.7L7.8 9.5z" fill="currentColor" stroke-width="1.4"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><path d="M10.76 2.48 L13.24 2.48 L13.42 4.74 L16.13 5.86 L17.85 4.39 L19.61 6.15 L18.14 7.87 L19.26 10.58 L21.52 10.76 L21.52 13.24 L19.26 13.42 L18.14 16.13 L19.61 17.85 L17.85 19.61 L16.13 18.14 L13.42 19.26 L13.24 21.52 L10.76 21.52 L10.58 19.26 L7.87 18.14 L6.15 19.61 L4.39 17.85 L5.86 16.13 L4.74 13.42 L2.48 13.24 L2.48 10.76 L4.74 10.58 L5.86 7.87 L4.39 6.15 L6.15 4.39 L7.87 5.86 L10.58 4.74 Z M15 12a3 3 0 1 0-6 0a3 3 0 1 0 6 0Z" fill="currentColor" fill-rule="evenodd" stroke="none"/></symbol>
+<symbol id="i-bm" viewBox="0 0 24 24"><path d="M6.5 3.5h11v17l-5.5-4-5.5 4z"/></symbol>
+<symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2.5l4 4-4 4"/><path d="M3 11.5v-2a3 3 0 0 1 3-3h15"/><path d="M7 21.5l-4-4 4-4"/><path d="M21 12.5v2a3 3 0 0 1-3 3H3"/></symbol>
+<symbol id="i-pip" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-fs" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="i-fsx" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3"/></symbol>
+<symbol id="i-cl" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
+<symbol id="i-cr" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11H12z"/></symbol>
+</defs></svg>
       <video id="v" playsinline preload="metadata"></video>
       <div class="empty" id="empty">
         <h2>Откройте урок, и плеер <em>запомнит</em> место остановки</h2>
@@ -179,45 +240,45 @@ button.pli.na{opacity:.6}
         <button class="btn" type="button" id="nextNow">Сейчас</button>
         <button class="btn" type="button" id="nextCancel">Отмена</button>
       </div>
-    </div>
-
-    <div class="seek" id="seek" aria-label="Перемотка">
-      <div class="rail"><canvas id="wc"></canvas><div class="abr" id="abr" hidden></div></div>
-      <div class="marks" id="marks"></div>
-      <div class="knob" id="knob"></div>
-      <div class="tip" id="tip"></div>
-    </div>
-
-    <div class="ctrl">
-      <button class="btn" id="prevLesson" type="button" title="Клавиша P">Пред. урок</button>
-      <button class="btn" id="prevCh" type="button" title="Предыдущая глава">Глава −</button>
-      <button class="btn pri" id="play" type="button">Пуск</button>
-      <button class="btn" id="back" type="button">−10 с</button>
-      <button class="btn" id="fwd" type="button">+10 с</button>
-      <button class="btn" id="nextCh" type="button" title="Следующая глава">Глава +</button>
-      <button class="btn" id="next" type="button" hidden title="Клавиша N">След. урок</button>
-      <span class="time" id="time">0:00 / 0:00</span>
-      <span class="sp"></span>
-      <button class="btn" id="mark" type="button" title="Клавиша B">Закладка</button>
-      <button class="btn" id="loop" type="button" title="Клавиша A">Петля A–B</button>
-      <label class="sr" for="speed" style="position:absolute;left:-9999px">Скорость</label>
-      <select id="speed"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2</option><option>2.5</option></select>
-      <label for="vol" style="position:absolute;left:-9999px">Громкость</label>
-      <input id="vol" type="range" min="0" max="1" step="0.05" value="1">
-      <button class="btn" id="fs" type="button" title="Клавиша F">Экран</button>
-    </div>
-
-    <div class="ctrl ctrl2">
-      <button class="btn" id="frameBack" type="button" title="Клавиша , (запятая)">Кадр −</button>
-      <button class="btn" id="frameFwd" type="button" title="Клавиша . (точка)">Кадр +</button>
-      <button class="btn" id="prevBm" type="button">Пред. закладка</button>
-      <button class="btn" id="nextBm" type="button">След. закладка</button>
-      <button class="btn" id="slower" type="button" title="Клавиша [">Медленнее</button>
-      <button class="btn" id="faster" type="button" title="Клавиша ]">Быстрее</button>
-      <button class="btn" id="mute" type="button">Без звука</button>
-      <button class="btn" id="pip" type="button">Окно поверх</button>
-      <span class="sp"></span>
-      <button class="btn" id="liteBtn" type="button" title="Отключает размытие и анимацию фона">Эффекты: вкл</button>
+      <button class="bigplay" id="bigplay" type="button" aria-label="Пуск" hidden><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></button>
+      <div class="pbar" id="pbar">
+        <div class="seek" id="seek" aria-label="Перемотка">
+          <div class="rail"><canvas id="wc"></canvas><div class="abr" id="abr" hidden></div></div>
+          <div class="marks" id="marks"></div>
+          <div class="knob" id="knob"></div>
+          <div class="tip" id="tip"></div>
+        </div>
+        <div class="row">
+          <button class="ib" id="prevLesson" type="button" aria-label="Предыдущий урок" title="Предыдущий урок (P)"><svg class="ic" aria-hidden="true"><use href="#i-prev"/></svg></button>
+          <button class="ib big" id="play" type="button" aria-label="Пуск или пауза" title="Пуск и пауза (пробел)"><svg class="ic i-play" aria-hidden="true"><use href="#i-play"/></svg><svg class="ic i-pause" aria-hidden="true"><use href="#i-pause"/></svg></button>
+          <button class="ib" id="next" type="button" aria-label="Следующий урок" title="Следующий урок (N)" hidden><svg class="ic" aria-hidden="true"><use href="#i-next"/></svg></button>
+          <button class="ib" id="back" type="button" aria-label="Назад на 10 секунд" title="Назад на 10 с (J)"><svg class="ic" aria-hidden="true"><use href="#i-back10"/></svg></button>
+          <button class="ib" id="fwd" type="button" aria-label="Вперед на 10 секунд" title="Вперед на 10 с (L)"><svg class="ic" aria-hidden="true"><use href="#i-fwd10"/></svg></button>
+          <div class="vol">
+            <button class="ib" id="mute" type="button" aria-label="Звук" title="Звук (M)"><svg class="ic i-vol" aria-hidden="true"><use href="#i-vol"/></svg><svg class="ic i-mute" aria-hidden="true"><use href="#i-mute"/></svg></button>
+            <input id="vol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Громкость">
+          </div>
+          <span class="time" id="time">0:00 / 0:00</span>
+          <span class="sp"></span>
+          <button class="ib" id="mark" type="button" aria-label="Добавить закладку" title="Закладка (B)"><svg class="ic" aria-hidden="true"><use href="#i-bm"/></svg></button>
+          <button class="ib txt" id="speedBtn" type="button" aria-label="Скорость" aria-haspopup="true" aria-expanded="false" title="Скорость ([ и ])">1×</button>
+          <button class="ib" id="setBtn" type="button" aria-label="Настройки плеера" aria-haspopup="true" aria-expanded="false" title="Настройки"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg></button>
+          <button class="ib" id="pip" type="button" aria-label="Окно поверх всех" title="Окно поверх всех"><svg class="ic" aria-hidden="true"><use href="#i-pip"/></svg></button>
+          <button class="ib" id="fs" type="button" aria-label="Полный экран" title="Полный экран (F)"><svg class="ic i-fs" aria-hidden="true"><use href="#i-fs"/></svg><svg class="ic i-fsx" aria-hidden="true"><use href="#i-fsx"/></svg></button>
+        </div>
+        <select id="speed" hidden aria-hidden="true"><option>0.5</option><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2</option><option>2.5</option></select>
+        <div class="menu" id="spdMenu" role="menu" hidden></div>
+        <div class="menu" id="setMenu" role="menu" hidden>
+          <button class="mi" id="loop" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-loop"/></svg><span class="lb">Петля A–B</span><kbd>A</kbd></button>
+          <button class="mi" id="prevCh" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span class="lb">Предыдущая глава</span></button>
+          <button class="mi" id="nextCh" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span class="lb">Следующая глава</span></button>
+          <button class="mi" id="prevBm" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-bm"/></svg><span class="lb">Предыдущая закладка</span></button>
+          <button class="mi" id="nextBm" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-bm"/></svg><span class="lb">Следующая закладка</span></button>
+          <button class="mi" id="frameBack" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-cl"/></svg><span class="lb">Кадр назад</span><kbd>,</kbd></button>
+          <button class="mi" id="frameFwd" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-cr"/></svg><span class="lb">Кадр вперед</span><kbd>.</kbd></button>
+          <button class="mi" id="liteBtn" type="button" role="menuitem"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span class="lb">Эффекты: вкл</span></button>
+        </div>
+      </div>
     </div>
 
     <p class="fname" id="fname"></p>
@@ -368,7 +429,7 @@ function drawW(){
   if(c.height!==hh)c.height=hh;
   const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);
   if(!cur||!cur.w)return;
-  g.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--watch').trim()||'rgba(90,70,216,.6)';
+  g.fillStyle=getComputedStyle(c).getPropertyValue('--watch').trim()||'rgba(90,70,216,.6)';
   const n=cur.w.length,bw=c.width/n;
   let run=-1;
   /* Paint runs of watched segments as single rectangles. */
@@ -398,8 +459,7 @@ function updNow(){
 function tick(){
   const d=V.duration,t=V.currentTime;
   if(isFinite(d)&&d>0)E.knob.style.left=(t/d*100)+'%';
-  const lbl=V.paused?'Пуск':'Пауза';
-  if(E.play.textContent!==lbl)E.play.textContent=lbl;
+  E.play.classList.toggle('paused',V.paused);
   const sec=Math.floor(t);
   if(sec!==lastSec){
     lastSec=sec;
@@ -422,12 +482,12 @@ $('#fwd').onclick=()=>seekTo(V.currentTime+10);
 $('#speed').onchange=e=>{V.playbackRate=+e.target.value;ls.set('ctp1rate',e.target.value)};
 {const r=ls.get('ctp1rate');if(r){$('#speed').value=r;V.playbackRate=+r}}
 $('#vol').oninput=e=>{V.volume=+e.target.value};
-$('#fs').onclick=()=>{try{const p=(document.fullscreenElement?document.exitFullscreen():V.requestFullscreen());p&&p.catch&&p.catch(()=>toast('Полноэкранный режим недоступен в этом окне'))}catch(e){toast('Полноэкранный режим недоступен в этом окне')}};
-document.addEventListener('fullscreenchange',()=>{V.controls=document.fullscreenElement===V});
+$('#fs').onclick=()=>{try{const p=(document.fullscreenElement?document.exitFullscreen():$('#stage').requestFullscreen());p&&p.catch&&p.catch(()=>toast('Полноэкранный режим недоступен в этом окне'))}catch(e){toast('Полноэкранный режим недоступен в этом окне')}};
+document.addEventListener('fullscreenchange',()=>{$('#fs').classList.toggle('on',document.fullscreenElement===$('#stage'))});
 $('#loop').onclick=toggleLoop;
 function toggleLoop(){
   if(!cur)return;
-  const b=$('#loop');
+  const b=$('#loop').querySelector('.lb');
   if(loopA==null){loopA=V.currentTime;b.textContent='Петля: точка B';}
   else if(loopB==null){if(V.currentTime<=loopA+1){toast('Точка B должна быть позже точки A');return}loopB=V.currentTime;b.textContent='Петля: сбросить';updAb()}
   else{loopA=loopB=null;b.textContent='Петля A–B';updAb()}
@@ -1082,11 +1142,9 @@ $('#prevBm').onclick=()=>prevMark(cur?cur.bm:[],'Закладок');
 $('#nextBm').onclick=()=>nextMark(cur?cur.bm:[],'Закладок');
 $('#frameBack').onclick=()=>stepFrame(-1);
 $('#frameFwd').onclick=()=>stepFrame(1);
-$('#slower').onclick=()=>stepSpeed(-1);
-$('#faster').onclick=()=>stepSpeed(1);
 $('#mute').onclick=()=>{V.muted=!V.muted};
 V.addEventListener('volumechange',()=>{
-  $('#mute').textContent=(V.muted||V.volume===0)?'Включить звук':'Без звука';
+  $('#mute').classList.toggle('off',V.muted||V.volume===0);
   $('#vol').value=V.muted?0:V.volume;
 });
 {
@@ -1100,7 +1158,7 @@ V.addEventListener('volumechange',()=>{
 $('#prevLesson').onclick=()=>{const i=curIdx();if(i>0){cancelNext();openItem(i-1);wantPlay=true}else toast(course?'Это первый урок':'Откройте папку курса')};
 {
   const b=$('#liteBtn');
-  const apply=on=>{document.documentElement.toggleAttribute('data-lite',on);b.textContent=on?'Эффекты: выкл':'Эффекты: вкл'};
+  const apply=on=>{document.documentElement.toggleAttribute('data-lite',on);b.querySelector('.lb').textContent=on?'Эффекты: выкл':'Эффекты: вкл'};
   let on=ls.get('ctp1lite')==='1';apply(on);
   b.onclick=()=>{on=!on;ls.set('ctp1lite',on?'1':'0');apply(on)};
 }
@@ -1115,6 +1173,60 @@ addEventListener('keydown',e=>{
 
 V.addEventListener('play',()=>document.documentElement.classList.add('playing'));
 ['pause','ended'].forEach(e=>V.addEventListener(e,()=>document.documentElement.classList.remove('playing')));
+
+/* ---------- player UI: icon bar, menus, auto-hide ---------- */
+{
+  const stage=$('#stage'),bar=$('#pbar'),big=$('#bigplay'),sel=$('#speed');
+  const menus={set:[$('#setBtn'),$('#setMenu')],spd:[$('#speedBtn'),$('#spdMenu')]};
+  const anyOpen=()=>Object.values(menus).some(([,m])=>!m.hidden);
+  function closeMenus(){for(const [b,m] of Object.values(menus)){m.hidden=true;b.setAttribute('aria-expanded','false')}}
+  function openMenu(k){
+    const was=!menus[k][1].hidden;closeMenus();if(was)return;
+    const [b,m]=menus[k];m.hidden=false;b.setAttribute('aria-expanded','true');
+    const r=bar.getBoundingClientRect(),br=b.getBoundingClientRect();
+    m.style.right=Math.max(8,Math.round(r.right-br.right))+'px';
+  }
+  menus.set[0].onclick=()=>openMenu('set');
+  menus.spd[0].onclick=()=>openMenu('spd');
+  $('#setMenu').addEventListener('click',e=>{if(e.target.closest('.mi'))closeMenus()});
+  document.addEventListener('click',e=>{if(anyOpen()&&!e.target.closest('.menu')&&!e.target.closest('#setBtn')&&!e.target.closest('#speedBtn'))closeMenus()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenus()});
+  const sm=$('#spdMenu');
+  [...sel.options].forEach(o=>{
+    const v=o.value||o.text,b=document.createElement('button');
+    b.type='button';b.className='mi';b.setAttribute('role','menuitemradio');b.dataset.v=v;b.textContent=v+'×';
+    b.onclick=()=>{sel.value=v;V.playbackRate=+v;ls.set('ctp1rate',v);closeMenus()};
+    sm.append(b);
+  });
+  function updSpeed(){
+    $('#speedBtn').textContent=V.playbackRate+'×';
+    sm.querySelectorAll('.mi').forEach(b=>b.setAttribute('aria-checked',String(+b.dataset.v===V.playbackRate)));
+  }
+  V.addEventListener('ratechange',updSpeed);updSpeed();
+  let idleT=0;
+  function wake(){
+    stage.classList.remove('idle');clearTimeout(idleT);
+    if(V.paused)return;
+    idleT=setTimeout(()=>{
+      if(V.paused)return;
+      if(anyOpen()||bar.matches(':hover'))wake();else stage.classList.add('idle');
+    },2600);
+  }
+  ['mousemove','pointerdown','touchstart'].forEach(e=>stage.addEventListener(e,wake));
+  document.addEventListener('keydown',wake);
+  function syncUi(){
+    stage.classList.toggle('nofile',!cur);
+    big.hidden=!(cur&&V.paused);
+    if(V.paused)stage.classList.remove('idle');
+    wake();
+  }
+  ['loadstart','loadedmetadata','emptied','play','pause','ended'].forEach(e=>V.addEventListener(e,syncUi));
+  syncUi();
+  V.addEventListener('click',()=>{if(cur)toggle()});
+  V.addEventListener('dblclick',()=>{if(cur)$('#fs').click()});
+  big.onclick=()=>toggle();
+  bar.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&e.detail>0)b.blur()});
+}
 
 renderAll();initCloud();initDesktop();initNative();
 })();
