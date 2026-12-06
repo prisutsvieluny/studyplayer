@@ -30,10 +30,18 @@ jobs:
         with:
           workspaces: "src-tauri -> target"
       - run: npm install
+      - name: Check signing key
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          K=$(printf '%s' "$KEY" | tr -d ' \r\n\t"')
+          echo "key length: ${#K}"
+          printf '%s' "$K" | sha256sum | cut -c1-12
+          echo "TAURI_SIGNING_PRIVATE_KEY=$K" >> "$GITHUB_ENV"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
           tagName: ${{ github.event.inputs.tag || github.ref_name }}
