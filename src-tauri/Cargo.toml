@@ -1,6 +1,6 @@
 [package]
 name = "studyplayer"
-version = "0.2.3"
+version = "0.3.0"
 description = "Study video player: remembers where you stopped, builds chapters, summaries and tests"
 edition = "2021"
 

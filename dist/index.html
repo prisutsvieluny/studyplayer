@@ -62,6 +62,7 @@ body{background:transparent;color:var(--ink);font:15px/1.55 var(--sans);min-heig
 #spdMenu .mi{font-family:var(--mono);padding:8px 14px}
 .stage:fullscreen{border-radius:0;aspect-ratio:auto;border:0;width:100vw;height:100vh}
 @media(max-width:640px){#fwd,#back,.vol,#pip{display:none}.pbar{padding-inline:6px}}
+@media(max-width:640px){.top{padding:10px 12px;gap:8px}.top .btn{padding:6px 14px;min-height:36px;font-size:14px}#exportBtn{display:none}.pbar .time{font-size:11px;margin-left:2px}.pbar .row{gap:0}.pbar .ib{min-width:36px;min-height:36px;padding:6px}}
 [hidden]{display:none!important}
 *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 </style>
@@ -175,6 +176,15 @@ button.pli.na{opacity:.6}
 .chhead{display:flex;gap:6px;align-items:center}
 .chtitle{flex:1;min-width:0;background:transparent;border:1px solid transparent;border-radius:10px;padding:5px 8px;font-weight:600}
 .chtitle:hover,.chtitle:focus{border-color:var(--line)}
+dialog{background:var(--bg);color:var(--ink);border:1px solid var(--glass-b);border-radius:20px;padding:20px;width:min(92vw,460px);box-shadow:0 30px 80px -20px rgba(0,0,0,.6)}
+dialog::backdrop{background:rgba(5,5,20,.62)}
+dialog h2{margin:0 0 8px;font-size:20px}
+dialog label{display:block;margin:12px 0 4px;font-weight:500}
+dialog input{width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font:16px var(--sans)}
+dialog .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+dialog .msg{min-height:1.4em;margin:10px 0 0;font-size:14px}
+dialog .msg.bad{color:var(--bad)}dialog .msg.good{color:var(--good)}
+#sync{cursor:pointer}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;max-width:calc(100vw - 32px);z-index:9;display:none;box-shadow:0 14px 40px -12px rgba(0,0,0,.5)}
 #exp{width:100%;height:160px;margin-top:12px;background:var(--glass);border:1px solid var(--glass-b);border-radius:14px;padding:10px;font:13px var(--mono)}
 </style>
@@ -190,11 +200,29 @@ button.pli.na{opacity:.6}
   <button class="btn pri" id="updBtn" type="button" hidden>Обновить</button>
   <button class="btn" id="exportBtn" type="button">Копировать конспект</button>
   <button class="btn" id="dirBtn" type="button">Открыть папку курса</button>
+  <button class="btn" id="gdBtn" type="button">Курс с Google Drive</button>
   <button class="btn pri" id="openBtn" type="button">Открыть файл</button>
   <input type="file" id="file" accept="video/*,audio/*" hidden>
   <input type="file" id="dir" webkitdirectory multiple hidden>
   <input type="file" id="subf" accept=".srt,.vtt,text/vtt" hidden>
 </header>
+
+
+<dialog id="cloudDlg">
+  <h2>Облако: общий прогресс</h2>
+  <p class="hint" id="cloudInfo">Войдите на всех устройствах под одной почтой, и прогресс, закладки и главы будут общими.</p>
+  <label for="cEmail">Почта</label><input id="cEmail" type="email" autocomplete="username" inputmode="email">
+  <label for="cPass">Пароль (от 8 символов)</label><input id="cPass" type="password" autocomplete="current-password">
+  <p class="msg" id="cMsg" role="status"></p>
+  <div class="row"><button class="btn pri" id="cIn" type="button">Войти</button><button class="btn" id="cUp" type="button">Создать аккаунт</button><button class="btn" id="cOut" type="button" hidden>Выйти</button><button class="btn" id="cClose" type="button">Закрыть</button></div>
+</dialog>
+<dialog id="driveDlg">
+  <h2>Курс с Google Drive</h2>
+  <p class="hint">Вставьте ссылку на папку курса. Папка должна быть открыта для сервисного аккаунта плеера (роль «Читатель»).</p>
+  <label for="dLink">Ссылка на папку</label><input id="dLink" type="url" placeholder="https://drive.google.com/drive/folders/..." autocomplete="off">
+  <p class="msg" id="dMsg" role="status"></p>
+  <div class="row"><button class="btn pri" id="dGo" type="button">Открыть курс</button><button class="btn" id="dClose" type="button">Закрыть</button></div>
+</dialog>
 
 <main class="grid">
   <section>
@@ -325,8 +353,205 @@ try{lib=JSON.parse(ls.get('ctp1')||'{}')||{}}catch(e){lib={}}
 /* ---------- toast ---------- */
 let tt;const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(tt);tt=setTimeout(()=>t.style.display='none',4200)};
 
+
+/* ---------- cloud sync (Supabase) and Google Drive source ---------- */
+const IS_APP=!!window.__TAURI__;
+const SB_URL='https://szunwsvrpyhbeobbbedz.supabase.co',SB_KEY='sb_publishable_f3cTJOrJ4o_z319Ei_pDgw_vhAA1zpA';
+let sess=null,sbLast=+(ls.get('ctp1sbl')||0),sbQueue=new Map(),sbTimer=0,sbBusy=false,sbErr='',lastSb=0,drvTok=null,drvBusy=false;
+try{sess=JSON.parse(ls.get('ctp1sb')||'null')}catch(e){sess=null}
+const sbHdr=(tok,x)=>Object.assign({apikey:SB_KEY,'Content-Type':'application/json',Authorization:'Bearer '+(tok||SB_KEY)},x||{});
+async function sbAuth(path,body,q){
+  const r=await fetch(SB_URL+'/auth/v1/'+path+(q||''),{method:'POST',headers:sbHdr(),body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.msg||j.error_description||j.message||('HTTP '+r.status));
+  return j;
+}
+function sbStore(j,email){sess={access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000-60000,email:(j.user&&j.user.email)||email||(sess&&sess.email)||''};ls.set('ctp1sb',JSON.stringify(sess))}
+async function sbToken(){
+  if(!sess)return null;
+  if(Date.now()<sess.exp)return sess.access;
+  try{const j=await sbAuth('token',{refresh_token:sess.refresh},'?grant_type=refresh_token');sbStore(j);return sess.access}
+  catch(e){if(/invalid|expired|revoked|not found|already used/i.test(e.message)){sess=null;ls.del('ctp1sb');updSbChip()}return null}
+}
+async function sbRows(method,path,body,extra,keep){
+  const tok=await sbToken();if(!tok)throw new Error('нет входа в облако');
+  const r=await fetch(SB_URL+'/rest/v1/'+path,{method,headers:sbHdr(tok,extra),body:body?JSON.stringify(body):undefined,keepalive:!!keep});
+  if(!r.ok)throw new Error('HTTP '+r.status+' '+(await r.text().catch(()=>'')).slice(0,120));
+  const t=await r.text();return t?JSON.parse(t):null;
+}
+function sbPush(key,data,upd){
+  if(typeof sess==='undefined'||!sess||!data)return;
+  sbQueue.set(key,{key,data,updated_at:upd||Date.now()});
+  clearTimeout(sbTimer);sbTimer=setTimeout(()=>sbFlush(false),3000);
+}
+async function sbFlush(keep){
+  if(!sess||sbBusy||!sbQueue.size)return;
+  sbBusy=true;const rows=[...sbQueue.values()];sbQueue.clear();
+  try{await sbRows('POST','player_state?on_conflict=user_id,key',rows,{Prefer:'resolution=merge-duplicates,return=minimal'},keep);sbErr=''}
+  catch(e){rows.forEach(r=>{if(!sbQueue.has(r.key))sbQueue.set(r.key,r)});sbErr=e.message}
+  finally{sbBusy=false;updSbChip()}
+}
+function sbCourse(d){
+  if(!d||!Array.isArray(d.items))return false;
+  const gd=d.source&&d.source.type==='gdrive';
+  if(IS_APP&&gd)return false;
+  if(course&&!(gd&&(!course.source||course.source.folderId!==d.source.folderId||(d.upd||0)>(course.upd||0))))return false;
+  course={name:d.name,dir:null,source:d.source||null,upd:d.upd||0,items:d.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur||0,id:'v'+hash(x.name+'|'+x.size),file:null}))};
+  course.items.sort((p,q)=>natural(p.path,q.path));
+  ls.set('ctp1course',JSON.stringify(courseMeta()));
+  return true;
+}
+async function sbPull(){
+  if(!sess)return;
+  try{
+    let ch=false,newCourse=false,n;
+    do{
+      const rows=await sbRows('GET','player_state?select=key,data,updated_at&order=updated_at.asc&limit=1000&updated_at=gt.'+sbLast);
+      n=rows.length;
+      for(const r of rows){
+        if(r.updated_at>sbLast)sbLast=r.updated_at;
+        if(r.key.indexOf('rec:')===0){
+          const x=r.data;
+          if(x&&x.id&&(!lib[x.id]||(x.upd||0)>(lib[x.id].upd||0))){
+            if(cur&&cur.id===x.id&&!V.paused)continue;
+            lib[x.id]=x;if(cur&&cur.id===x.id)cur=x;ch=true;
+          }
+        }else if(r.key==='course'){if(sbCourse(r.data))newCourse=true}
+      }
+    }while(n>=1000);
+    ls.set('ctp1sbl',String(sbLast));sbErr='';
+    if(ch){ls.set('ctp1',JSON.stringify(lib));renderLib()}
+    if(ch||newCourse)renderPl();
+    updSbChip();
+    if(newCourse&&course.source&&course.source.type==='gdrive')driveReload();
+  }catch(e){sbErr=e.message;updSbChip()}
+}
+async function sbPushAll(){
+  if(!sess)return;
+  Object.values(lib).forEach(r=>{if(r&&r.id)sbQueue.set('rec:'+r.id,{key:'rec:'+r.id,data:r,updated_at:r.upd||Date.now()})});
+  if(course)sbQueue.set('course',{key:'course',data:courseMeta(),updated_at:course.upd||Date.now()});
+  await sbFlush(false);
+}
+function cMsg(t,k){const m=$('#cMsg');m.textContent=t;m.className='msg '+(k||'')}
+function openCloud(){
+  const d=$('#cloudDlg');
+  $('#cloudInfo').textContent=sess?('Вы вошли как '+sess.email+'. Прогресс, закладки и главы синхронизируются.'):'Войдите на всех устройствах под одной почтой, и прогресс, закладки и главы будут общими.';
+  $('#cEmail').value=sess?sess.email:($('#cEmail').value||'');$('#cEmail').disabled=!!sess;$('#cPass').hidden=!!sess;$('label[for=cPass]').hidden=!!sess;
+  $('#cIn').hidden=!!sess;$('#cUp').hidden=!!sess;$('#cOut').hidden=!sess;cMsg('');
+  if(!d.open)d.showModal();
+}
+async function cloudLogin(signup){
+  const email=$('#cEmail').value.trim(),pw=$('#cPass').value;
+  if(!/^\S+@\S+\.\S+$/.test(email))return cMsg('Введите почту','bad');
+  if(pw.length<8)return cMsg('Пароль: минимум 8 символов','bad');
+  cMsg('Подождите…');
+  try{
+    let j;
+    if(signup){
+      j=await sbAuth('signup',{email,password:pw});
+      if(!j.access_token){cMsg('Аккаунт создан, но Supabase просит подтвердить почту. Откройте письмо или отключите Confirm email в настройках Supabase.','bad');return}
+    }else j=await sbAuth('token',{email,password:pw},'?grant_type=password');
+    sbStore(j,email);$('#cPass').value='';sbLast=0;ls.set('ctp1sbl','0');
+    cMsg('Готово. Загружаю прогресс…','good');updSbChip();
+    await sbPull();await sbPushAll();
+    cMsg('Синхронизация включена','good');openCloud();
+  }catch(e){cMsg(/Invalid login/i.test(e.message)?'Неверная почта или пароль':e.message,'bad')}
+}
+$('#cIn').onclick=()=>cloudLogin(false);
+$('#cUp').onclick=()=>cloudLogin(true);
+$('#cOut').onclick=()=>{sess=null;ls.del('ctp1sb');ls.set('ctp1sbl','0');sbLast=0;drvTok=null;updSbChip();$('#cloudDlg').close()};
+$('#cClose').onclick=()=>$('#cloudDlg').close();
+$('#cPass').addEventListener('keydown',e=>{if(e.key==='Enter')cloudLogin(false)});
+$('#sync').onclick=openCloud;
+$('#sync').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openCloud()}});
+addEventListener('pagehide',()=>sbFlush(true));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)sbFlush(true);else sbPull()});
+
+/* Google Drive: the token comes from a Supabase function (service account, read-only). */
+async function driveToken(){
+  if(drvTok&&Date.now()<drvTok.exp)return drvTok.t;
+  const tok=await sbToken();if(!tok)throw new Error('Сначала войдите в облако: нажмите на плашку вверху');
+  const r=await fetch(SB_URL+'/functions/v1/drive-token',{method:'POST',headers:sbHdr(tok)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.access_token)throw new Error(j.error||('Функция Drive: HTTP '+r.status));
+  drvTok={t:j.access_token,exp:Date.now()+(j.expires_in||3600)*1000-120000};
+  return drvTok.t;
+}
+const folderIdOf=v=>{v=String(v||'').trim();const m=v.match(/\/folders\/([A-Za-z0-9_-]{10,})/)||v.match(/[?&]id=([A-Za-z0-9_-]{10,})/);if(m)return m[1];return /^[A-Za-z0-9_-]{15,}$/.test(v)?v:null};
+async function driveApi(path,tok){
+  const r=await fetch('https://www.googleapis.com/drive/v3/'+path,{headers:{Authorization:'Bearer '+tok}});
+  if(!r.ok){
+    if(r.status===404)throw new Error('Папка не найдена. Откройте ее для сервисного аккаунта (роль «Читатель»).');
+    if(r.status===401||r.status===403)throw new Error('Нет доступа к Drive (HTTP '+r.status+'). Проверьте, что папка открыта для сервисного аккаунта.');
+    throw new Error('Drive: HTTP '+r.status);
+  }
+  return r.json();
+}
+async function driveList(folderId,base,out,tok,depth){
+  let page='';
+  do{
+    const q=encodeURIComponent("'"+folderId+"' in parents and trashed=false");
+    const j=await driveApi('files?q='+q+'&fields='+encodeURIComponent('nextPageToken,files(id,name,mimeType,size)')+'&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true'+(page?'&pageToken='+page:''),tok);
+    for(const f of j.files){
+      if(f.mimeType==='application/vnd.google-apps.folder'){if(depth<4)await driveList(f.id,base+f.name+'/',out,tok,depth+1)}
+      else if(MEDIA.test(f.name)){const sz=+f.size||0;{const path=base+f.name;out.push({name:f.name,size:sz,path,file:{name:f.name,size:sz,path,url:'gdrive/'+f.id+'/'+encodeURIComponent(f.name)+'?s='+sz}})}}
+    }
+    page=j.nextPageToken||'';
+  }while(page);
+}
+async function driveLoad(folderId,quiet){
+  if(IS_APP)throw new Error('Drive работает в версии для браузера и телефона. В приложении для Windows откройте папку на диске.');
+  if(drvBusy)return;drvBusy=true;
+  try{
+    const tok=await driveToken();
+    const root=await driveApi('files/'+folderId+'?fields=name&supportsAllDrives=true',tok);
+    const out=[];await driveList(folderId,'',out,tok,0);
+    if(!out.length)throw new Error('В папке нет видео или аудио');
+    out.sort((a,b)=>natural(a.path,b.path));
+    applyCourse(root.name||'Курс',null,out,{type:'gdrive',folderId});
+    if(!quiet)toast('Курс загружен: '+out.length+' файлов');
+  }finally{drvBusy=false}
+}
+function driveReload(){
+  if(!course||!course.source||course.source.type!=='gdrive'||IS_APP||!sess)return;
+  driveLoad(course.source.folderId,true).catch(e=>toast('Drive: '+(e.message||e)));
+}
+function dMsg(t,k){const m=$('#dMsg');m.textContent=t;m.className='msg '+(k||'')}
+$('#gdBtn').onclick=()=>{
+  if(IS_APP)return toast('Drive работает в версии для браузера и телефона. Откройте плеер по ссылке GitHub Pages.');
+  if(!sess){toast('Сначала войдите в облако');return openCloud()}
+  dMsg('');$('#driveDlg').showModal();
+};
+$('#dClose').onclick=()=>$('#driveDlg').close();
+$('#dGo').onclick=async()=>{
+  const id=folderIdOf($('#dLink').value);
+  if(!id)return dMsg('Не похоже на ссылку на папку Google Drive','bad');
+  dMsg('Загружаю список файлов…');
+  try{await driveLoad(id,true);$('#driveDlg').close()}catch(e){dMsg(e.message||String(e),'bad')}
+};
+$('#dLink').addEventListener('keydown',e=>{if(e.key==='Enter')$('#dGo').onclick()});
+if(IS_APP)$('#gdBtn').hidden=true;
+
+/* PWA: install on the phone, stream Drive files through the service worker. */
+if(!IS_APP&&/^https?:$/.test(location.protocol)){
+  {const l=document.createElement('link');l.rel='manifest';l.href='manifest.webmanifest';document.head.append(l);const m=document.createElement('meta');m.name='theme-color';m.content='#090a22';document.head.append(m)}
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+    navigator.serviceWorker.addEventListener('message',async ev=>{
+      const p=ev.ports&&ev.ports[0];if(!p||!ev.data||ev.data.type!=='need-token')return;
+      try{p.postMessage({token:await driveToken()})}catch(e){p.postMessage({error:String(e.message||e)})}
+    });
+  }
+}
+
 /* ---------- storage ---------- */
-function setSync(mode){const c=$('#sync');if(mode==='cloud'){c.textContent='синхронизация включена';c.className='chip ok'}else{c.textContent='только этот браузер';c.className='chip'}}
+let syncMode='local';
+function setSync(mode){syncMode=mode;updSbChip()}
+function updSbChip(){const c=$('#sync');if(!c)return;c.setAttribute('role','button');c.tabIndex=0;
+  if(typeof sess!=='undefined'&&sess){c.textContent=sbErr?'облако: ошибка, нажмите':'облако: '+(sess.email||'вход выполнен');c.className='chip '+(sbErr?'':'ok')}
+  else if(syncMode==='cloud'){c.textContent='синхронизация включена';c.className='chip ok'}
+  else if(syncMode==='native'){c.textContent='данные в приложении. Облако: нажмите';c.className='chip ok'}
+  else{c.textContent='не в облаке. Нажмите, чтобы войти';c.className='chip'}}
 const docsOf=s=>{const o=[];if(!s)return o;const push=d=>{const x=(d&&typeof d.data==='function')?d.data():d;if(x&&x.id)o.push(x)};if(Array.isArray(s))s.forEach(push);else if(s.docs)s.docs.forEach(push);else if(typeof s.forEach==='function')s.forEach(push);return o};
 async function initCloud(){
   setSync('local');
@@ -347,6 +572,7 @@ function persist(force){
   if(!cur)return;
   const now=Date.now();cur.upd=now;lib[cur.id]=cur;
   if(force||now-lastLS>5000){ls.set('ctp1',JSON.stringify(lib));lastLS=now;diskSave(force);nativeSave(force)}
+  if(sess&&(force||now-lastSb>15000)){lastSb=now;sbPush('rec:'+cur.id,cur,cur.upd)}
   if(col&&(force||now-lastCloud>20000)){lastCloud=now;const c=cur;Promise.resolve().then(()=>col.doc(c.id).set(c)).catch(()=>setSync('local'))}
 }
 const trKey=id=>'ctp1tr:'+id;
@@ -765,8 +991,8 @@ function renderAll(){renderNotes();renderChap&&renderAi();renderTr();renderMarks
 /* ---------- course: playlist from a folder ---------- */
 const MEDIA=/\.(mp4|m4v|webm|mov|mkv|avi|mp3|m4a|wav|ogg|opus|flac|aac)$/i;
 let course=null,nextTimer=null,wantPlay=false,autoNext=ls.get('ctp1auto')!=='0';
-try{const c=JSON.parse(ls.get('ctp1course')||'null');if(c&&Array.isArray(c.items))course={name:c.name,dir:c.dir||null,items:c.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur||0,id:'v'+hash(x.name+'|'+x.size),file:null}))}}catch(e){course=null}
-const saveCourse=()=>{if(course)nativeSave(true);if(course)ls.set('ctp1course',JSON.stringify({name:course.name,dir:course.dir||null,items:course.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur}))}))};
+try{const c=JSON.parse(ls.get('ctp1course')||'null');if(c&&Array.isArray(c.items))course={name:c.name,dir:c.dir||null,source:c.source||null,upd:c.upd||0,items:c.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur||0,id:'v'+hash(x.name+'|'+x.size),file:null}))}}catch(e){course=null}
+const saveCourse=()=>{if(course)nativeSave(true);if(course){ls.set('ctp1course',JSON.stringify(courseMeta()));sbPush('course',courseMeta(),course.upd||Date.now())}};
 const ROMAN=/^X{0,3}(?:IX|IV|V?I{0,3})$/,RVAL={I:1,V:5,X:10};
 const romanVal=t=>{if(!t||!ROMAN.test(t))return 0;let v=0;for(let i=0;i<t.length;i++){const c=RVAL[t[i]],n=RVAL[t[i+1]]||0;v+=c<n?-c:c}return v};
 /* Natural order: digits and Roman numerals (I to XXXIX, capital letters only) count as numbers. */
@@ -821,7 +1047,7 @@ function probe(file){
   });
 }
 async function probeAll(){
-  const c=course;if(!c)return;
+  const c=course;if(!c||c.source)return;
   const todo=c.items.filter(x=>x.file&&!x.probed&&!x.dur&&!(lib[x.id]&&lib[x.id].duration));
   let n=0;
   await new Promise(r=>setTimeout(r,4000));
@@ -870,9 +1096,9 @@ function renderPl(){
   updNext();
 }
 $('#dirBtn').onclick=()=>pickDir();
-function applyCourse(name,dir,list){
+function applyCourse(name,dir,list,source){
   const old=course&&course.name===name?course.items:[];
-  course={name,dir:dir||null,items:list.map(f=>{const id='v'+hash(f.name+'|'+f.size),o=old.find(x=>x.id===id);return{name:f.name,size:f.size,path:f.path||f.name,dur:o?o.dur:0,id,file:f.file}})};
+  course={name,dir:dir||null,source:source||null,upd:Date.now(),items:list.map(f=>{const id='v'+hash(f.name+'|'+f.size),o=old.find(x=>x.id===id);return{name:f.name,size:f.size,path:f.path||f.name,dur:o?o.dur:0,id,file:f.file}})};
   saveCourse();showTab('pl');renderPl();
   const i=resumeIdx();if(i>=0)openFile(course.items[i].file);
   probeAll();
@@ -1002,7 +1228,7 @@ const nativeFile=p=>({name:p.name,size:p.size,path:p.path,url:T.core.convertFile
 let lastNative=0,nativeBusy=false,nativePending=false,settings={},hasKey=false,asrRunning=false,asrText='',updInfo=null,updBusy=false,appVersion='';
 
 function courseMeta(){
-  return course?{name:course.name,dir:course.dir||null,items:course.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur}))}:null;
+  return course?{name:course.name,dir:course.dir||null,source:course.source||null,upd:course.upd||0,items:course.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur}))}:null;
 }
 /* Progress goes to a file in the app data folder. Saves never overlap: a save
    requested while another runs is done right after it. */
@@ -1135,11 +1361,11 @@ function renderSettings(){
 async function initNative(){
   if(!NATIVE)return;
   document.body.classList.add('native');
-  $('#sync').textContent='данные в папке приложения';$('#sync').className='chip ok';
+  setSync('native');
   try{
     const st=JSON.parse(await inv('load_store')||'{}');
     if(st.lib)Object.values(st.lib).forEach(r=>{if(r&&r.id&&(!lib[r.id]||(r.upd||0)>(lib[r.id].upd||0)))lib[r.id]=r});
-    if(st.course&&Array.isArray(st.course.items)){course={name:st.course.name,dir:st.course.dir||null,items:st.course.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur||0,id:'v'+hash(x.name+'|'+x.size),file:null}))};course.items.sort((p,q)=>natural(p.path,q.path))}
+    if(st.course&&Array.isArray(st.course.items)){course={name:st.course.name,dir:st.course.dir||null,source:st.course.source||null,upd:st.course.upd||0,items:st.course.items.map(x=>({name:x.name,size:x.size,path:x.path,dur:x.dur||0,id:'v'+hash(x.name+'|'+x.size),file:null}))};course.items.sort((p,q)=>natural(p.path,q.path))}
   }catch(e){toast('Хранилище прогресса не прочитано: '+errText(e))}
   settings=await inv('get_settings').catch(()=>({}));
   hasKey=await inv('has_api_key').catch(()=>false);
@@ -1272,6 +1498,13 @@ V.addEventListener('play',()=>document.documentElement.classList.add('playing'))
 }
 
 renderAll();initCloud();initDesktop();initNative();
+window.__sp={get sbErr(){return sbErr},get course(){return course},get cur(){return cur},get lib(){return lib},persist};
+/* startup: pull remote progress, then re-attach a Drive course */
+(async()=>{
+  updSbChip();
+  if(sess){await sbPull();sbFlush(false)}
+  if(course&&course.source&&course.source.type==='gdrive')driveReload();
+})();
 })();
 </script>
 </body>
