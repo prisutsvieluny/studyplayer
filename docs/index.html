@@ -218,7 +218,7 @@ dialog .msg.bad{color:var(--bad)}dialog .msg.good{color:var(--good)}
 </dialog>
 <dialog id="driveDlg">
   <h2>Курс с Google Drive</h2>
-  <p class="hint">Вставьте ссылку на папку курса. Папка должна быть открыта для сервисного аккаунта плеера (роль «Читатель»).</p>
+  <p class="hint">Вставьте ссылку на папку курса. Папка должна быть доступна аккаунту Google, который вы подключили к плееру.</p>
   <label for="dLink">Ссылка на папку</label><input id="dLink" type="url" placeholder="https://drive.google.com/drive/folders/..." autocomplete="off">
   <p class="msg" id="dMsg" role="status"></p>
   <div class="row"><button class="btn pri" id="dGo" type="button">Открыть курс</button><button class="btn" id="dClose" type="button">Закрыть</button></div>
@@ -481,8 +481,8 @@ const folderIdOf=v=>{v=String(v||'').trim();const m=v.match(/\/folders\/([A-Za-z
 async function driveApi(path,tok){
   const r=await fetch('https://www.googleapis.com/drive/v3/'+path,{headers:{Authorization:'Bearer '+tok}});
   if(!r.ok){
-    if(r.status===404)throw new Error('Папка не найдена. Откройте ее для сервисного аккаунта (роль «Читатель»).');
-    if(r.status===401||r.status===403)throw new Error('Нет доступа к Drive (HTTP '+r.status+'). Проверьте, что папка открыта для сервисного аккаунта.');
+    if(r.status===404)throw new Error('Папка не найдена, или у подключенного аккаунта Google нет к ней доступа.');
+    if(r.status===401||r.status===403)throw new Error('Нет доступа к Drive (HTTP '+r.status+'). Проверьте, что папка доступна аккаунту Google, подключенному к плееру.');
     throw new Error('Drive: HTTP '+r.status);
   }
   return r.json();
