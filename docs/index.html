@@ -2,7 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Учебный плеер</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -185,6 +186,20 @@ dialog .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 dialog .msg{min-height:1.4em;margin:10px 0 0;font-size:14px}
 dialog .msg.bad{color:var(--bad)}dialog .msg.good{color:var(--good)}
 #sync{cursor:pointer}
+html{-webkit-text-size-adjust:100%}
+body{touch-action:manipulation;padding-bottom:env(safe-area-inset-bottom)}
+video{-webkit-touch-callout:none}
+dialog{max-height:90dvh;overflow:auto}
+.tapfx{position:absolute;top:50%;transform:translateY(-50%);z-index:4;padding:12px 18px;border-radius:999px;background:rgba(0,0,0,.62);color:#fff;font:600 16px var(--sans);pointer-events:none}
+.tapfx.l{left:12%}.tapfx.r{right:12%}.tapfx[hidden]{display:none}
+.stage:fullscreen{height:100dvh}
+@media(pointer:coarse){
+  .pbar .ib{min-width:44px;min-height:44px}
+  .pbar .seek{height:36px}.pbar .rail{top:15px}.pbar .knob{top:11px;width:18px;height:18px;margin-left:-9px}
+  .btn,.tab,button.pli{min-height:44px}
+  .menu .mi{min-height:44px}
+  #sync{padding:8px 14px}
+}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;max-width:calc(100vw - 32px);z-index:9;display:none;box-shadow:0 14px 40px -12px rgba(0,0,0,.5)}
 #exp{width:100%;height:160px;margin-top:12px;background:var(--glass);border:1px solid var(--glass-b);border-radius:14px;padding:10px;font:13px var(--mono)}
 </style>
@@ -226,7 +241,7 @@ dialog .msg.bad{color:var(--bad)}dialog .msg.good{color:var(--good)}
 
 <main class="grid">
   <section>
-    <div class="stage nofile" id="stage"><svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+    <div class="stage nofile" id="stage"><div class="tapfx l" id="tapL" hidden></div><div class="tapfx r" id="tapR" hidden></div><svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
 <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor" stroke-width="1.6"/></symbol>
 <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4.2" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.8" y="5" width="4.2" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
 <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M19 6v12L8.5 12z" fill="currentColor"/></symbol>
@@ -1491,8 +1506,49 @@ V.addEventListener('play',()=>document.documentElement.classList.add('playing'))
   }
   ['loadstart','loadedmetadata','emptied','play','pause','ended'].forEach(e=>V.addEventListener(e,syncUi));
   syncUi();
-  V.addEventListener('click',()=>{if(cur)toggle()});
-  V.addEventListener('dblclick',()=>{if(cur)$('#fs').click()});
+  const coarse=matchMedia('(pointer:coarse)');
+  let lastTap=0,lastX=0,tapTimer=0,wasIdle=false;
+  stage.addEventListener('pointerdown',()=>{wasIdle=stage.classList.contains('idle')},true);
+  function fx(side,txt){const el=$(side==='l'?'#tapL':'#tapR');el.textContent=txt;el.hidden=false;clearTimeout(el._t);el._t=setTimeout(()=>{el.hidden=true},600)}
+  function skip(d){V.currentTime=Math.max(0,Math.min(isFinite(V.duration)?V.duration:1e9,V.currentTime+d));fx(d<0?'l':'r',(d<0?'−':'+')+Math.abs(d)+' с')}
+  V.addEventListener('click',e=>{
+    if(!cur)return;
+    if(!coarse.matches){toggle();return}
+    const r=V.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,now=Date.now();
+    if(now-lastTap<320&&Math.abs(x-lastX)<.35){
+      clearTimeout(tapTimer);lastTap=0;
+      if(x<.35)skip(-10);else if(x>.65)skip(10);else $('#fs').click();
+      return;
+    }
+    lastTap=now;lastX=x;clearTimeout(tapTimer);
+    const hidden=wasIdle;
+    tapTimer=setTimeout(()=>{if(hidden)wake();else toggle()},320);
+  });
+  V.addEventListener('dblclick',()=>{if(!coarse.matches&&cur)$('#fs').click()});
+  /* lock screen controls and screen wake lock */
+  if('mediaSession' in navigator){
+    const ms=navigator.mediaSession,set=(a,f)=>{try{ms.setActionHandler(a,f)}catch(_){}};
+    const meta=()=>{if(!cur)return;try{ms.metadata=new MediaMetadata({title:cur.name||'Урок',artist:(course&&course.name)||'Учебный плеер'})}catch(_){}};
+    const pos=()=>{try{if(isFinite(V.duration)&&V.duration>0)ms.setPositionState({duration:V.duration,position:Math.min(V.currentTime,V.duration),playbackRate:V.playbackRate||1})}catch(_){}};
+    ['loadedmetadata','play','pause','seeked','ratechange'].forEach(e=>V.addEventListener(e,()=>{meta();pos()}));
+    set('play',()=>V.play().catch(()=>{}));set('pause',()=>V.pause());
+    set('seekbackward',()=>skip(-10));set('seekforward',()=>skip(10));
+    set('seekto',d=>{if(typeof d.seekTime==='number'){V.currentTime=d.seekTime;pos()}});
+    set('previoustrack',()=>$('#prevLesson').click());set('nexttrack',()=>{const n=$('#next');if(!n.hidden)n.click()});
+  }
+  let wl=null;
+  async function lockScreen(){try{if('wakeLock' in navigator&&!V.paused&&!document.hidden&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(_){}}
+  V.addEventListener('play',lockScreen);
+  V.addEventListener('pause',()=>{if(wl){wl.release().catch(()=>{});wl=null}});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)lockScreen()});
+  /* fullscreen on a phone: landscape for wide video */
+  document.addEventListener('fullscreenchange',()=>{
+    try{
+      if(!coarse.matches||!screen.orientation||!screen.orientation.lock)return;
+      if(document.fullscreenElement){if(V.videoWidth>=V.videoHeight)screen.orientation.lock('landscape').catch(()=>{})}
+      else screen.orientation.unlock();
+    }catch(_){}
+  });
   big.onclick=()=>toggle();
   bar.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&e.detail>0)b.blur()});
 }
